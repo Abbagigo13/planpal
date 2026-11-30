@@ -16,23 +16,50 @@ Recommendation systems often optimize for more links rather than a better decisi
 
 PlanPal serves everyday people planning date nights, weekend adventures, birthdays, and food crawls. It also serves agent operators who need to demonstrate a useful real-world job, premium information providers that want accountable agent traffic, and builders evaluating human-backed agent payments.
 
+## Live demo and how to reach it
+
+| What | Where |
+|---|---|
+| Web app | https://planpal-self.vercel.app (planner at `/app`) |
+| Health check | https://planpal-self.vercel.app/api/health returns `{"status":"ok"}` |
+| Agent status (typed tRPC) | https://planpal-self.vercel.app/api/trpc/agent.status?input=%7B%22json%22%3Anull%7D |
+| ERC-8004 agent metadata | https://planpal-self.vercel.app/agent.json |
+
+Agents and reviewers can call the tRPC API under `/api/trpc`. See [`docs/API.md`](./docs/API.md) for procedures, inputs, and outputs.
+
 ## Current product status
 
-The landing page, responsive planner, documentation surface, backend procedures, database persistence, demo agent policy, and refinement flow are implemented. The planner UI calls typed tRPC procedures and stores plans, itinerary items, agent status snapshots, and payment receipts in the managed MySQL database.
+The landing page, responsive planner, documentation surface, backend procedures, database persistence, agent policy, and refinement flow are implemented and deployed on Vercel. The planner UI calls typed tRPC procedures and stores plans, itinerary items, agent status snapshots, and payment receipts in the managed MySQL database.
 
-The current Self and x402 integrations are implemented behind explicit safety gates. PlanPal's existing agent key is verified on Celo mainnet as Self Agent ID `215`. Demo mode remains the default. Self mode can read the configured PlanPal agent from the Self registry or verify signed inbound requests, while x402 can construct and verify a Celo USDC payment and settle through the hosted facilitator. `ENABLE_LIVE_CELO_TX=false` keeps the live path disabled, so the normal prototype still returns receipts marked `provider: "demo"` and `liveTransaction: false`. ERC-8004 registration and live x402 settlement still require separate review and approval.
+**Real places.** Premium plans use real places from OpenStreetMap (Overpass, with a Nominatim search fallback): a walk, a dinner, and an encore near the requested location, each with a link to its OpenStreetMap page. OpenStreetMap has no prices or availability, so costs are shown as estimates from the user's budget and availability is marked as unconfirmed. Travel times are rough straight-line estimates. If live place data cannot be fetched, PlanPal does not charge and returns a clearly labelled limited plan instead of inventing venues. Place data is © OpenStreetMap contributors.
+
+**Identity.** PlanPal's agent key is verified on Celo mainnet as Self Agent ID `215`. The deployed demo runs in `self` mode and reads that registration live from the Self registry.
+
+**Payments.** x402 constructs and verifies a Celo USDC payment and settles through Celo's hosted facilitator. The facilitator rejects payments where payer and recipient are the same address, so PlanPal pays from a separate low-balance buyer wallet to its agent wallet. Live settlement is switched off by default in the deployed demo (`ENABLE_LIVE_CELO_TX=false`), so plan creation there returns a receipt marked `provider: "demo"` and `liveTransaction: false`. Real settlements were run and are linked in the evidence table below. `x402Support` stays `false` in `agent.json` because PlanPal does not expose a public HTTP 402 endpoint for other agents to call.
+
+## On-chain evidence (Celo mainnet, chain ID 42220)
+
+| Item | Value |
+|---|---|
+| Self Agent ID | `215` |
+| ERC-8004 agent ID | `10138` |
+| ERC-8004 registry | `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` |
+| Registration transaction (carries attribution tag `celo_e667c914009d`) | [`0x888f68ef...d13f`](https://celoscan.io/tx/0x888f68efc5e32db812d0254fd3326403473d8af544fb31a0c59c5bbfa624d13f), block 83784731 |
+| Live x402 settlement (USDC, $0.02) | [`0xf06b1523...a725`](https://celoscan.io/tx/0xf06b1523dbbb0dfc7d7f90351ef51e9bc5cf04c7bb98ef5060454426abbaa725) |
+| Agent wallet and x402 PayTo | `0x6170873349c100A2C23f9C51383a6aA7b16Aa17C` |
+| x402 buyer wallet | `0x649B1c07E907bD73cF0BFe62862f2CF23Be2Aa3d` |
 
 ## Hackathon direction
 
-PlanPal targets the **Self Agent ID: Verified Agent Payments** track. The project also plans to satisfy the ERC-8004 requirement. Applicable Celo transaction construction uses the registered attribution tag:
+PlanPal targets the **Self Agent ID: Verified Agent Payments** track of Agents Open for Business on Celo, and satisfies the ERC-8004 requirement with agent ID `10138`. Direct PlanPal transactions use the registered attribution tag:
 
 ```text
 celo_e667c914009d
 ```
 
-The existing PlanPal agent-key wallet is the intended ERC-8004 registration signer and must hold CELO for gas. Hosted x402 settlement is submitted and gas-funded by the facilitator, so PlanPal cannot currently append its own on-chain attribution suffix to that separate facilitator transaction.
+The agent wallet registered the ERC-8004 identity and holds CELO for gas. Hosted x402 settlement is submitted and gas-funded by the facilitator, so PlanPal cannot append its own on-chain attribution suffix to that separate transaction. x402 payments are credited to the PayTo address above.
 
-The Celo target is mainnet, chain ID `42220`. Every direct PlanPal Celo transaction must use the official attribution-tagged wallet client with the tag above. Live transaction execution remains disabled with:
+The Celo target is mainnet, chain ID `42220`. Live transaction execution is disabled by default with:
 
 ```text
 ENABLE_LIVE_CELO_TX=false
@@ -56,7 +83,7 @@ The complete documentation index is in [`docs/README.md`](./docs/README.md).
 | [Authentication & Security](./docs/AUTHENTICATION_SECURITY.md) | Sessions, secrets, identity validation, payment safety, and data minimization |
 | [MCP Connection](./docs/MCP_CONNECTION.md) | Secure external-provider boundary and connection pattern |
 | [Integrations](./docs/INTEGRATIONS.md) | Self Agent ID, x402, Celo, ERC-8004, and recommendation providers |
-| [ERC-8004 registration draft](./docs/ERC8004_REGISTRATION.DRAFT.json) | Reviewed metadata draft; not published or registered yet |
+| [ERC-8004 registration draft](./docs/ERC8004_REGISTRATION.DRAFT.json) | Original metadata draft; the published version is served at `/agent.json` and registered as agent ID `10138` |
 | [Testing](./docs/TESTING.md) | Automated checks, database verification, manual QA, and launch validation |
 
 The original implementation and design plan remains in [`plan.md`](./plan.md), and the active delivery checklist is in [`TODO.md`](./TODO.md).
@@ -85,7 +112,7 @@ PLANPAL_DEMO_AGENT_STATUS=stale pnpm dev
 
 ## Safety and privacy
 
-Never commit `.env`, wallet private keys, seed phrases, or provider credentials. Do not store passports or personal identity documents. Keep credentials server-side and use secure project configuration. Use a dedicated low-balance wallet for any future demonstration. Do not enable live Celo transactions until the wallet, Self, x402, ERC-8004, attribution, spending cap, and uncertain-settlement behavior have been reviewed together.
+Never commit `.env`, wallet private keys, seed phrases, or provider credentials. Do not store passports or personal identity documents. Keep credentials server-side and use secure project configuration. Use dedicated low-balance wallets for demonstrations. When live x402 is switched on, anyone using the site can trigger payments, so the buyer wallet's USDC balance is the real spending limit; keep it small and switch live mode off again when finished.
 
 ## Recent checkpoints
 
