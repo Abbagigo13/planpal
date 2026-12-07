@@ -24,18 +24,20 @@ PlanPal serves everyday people planning date nights, weekend adventures, birthda
 | Health check | https://planpal-self.vercel.app/api/health returns `{"status":"ok"}` |
 | Agent status (typed tRPC) | https://planpal-self.vercel.app/api/trpc/agent.status?input=%7B%22json%22%3Anull%7D |
 | ERC-8004 agent metadata | https://planpal-self.vercel.app/agent.json |
+| Demo video | https://youtu.be/SBe7Ws0N2uA |
+| Announcement on X | https://x.com/abbagigo/status/2129614645958721848 |
 
 Agents and reviewers can call the tRPC API under `/api/trpc`. See [`docs/API.md`](./docs/API.md) for procedures, inputs, and outputs.
 
 ## Current product status
 
-The landing page, responsive planner, documentation surface, backend procedures, database persistence, agent policy, and refinement flow are implemented and deployed on Vercel. The planner UI calls typed tRPC procedures and stores plans, itinerary items, agent status snapshots, and payment receipts in the managed MySQL database.
+The landing page, responsive planner, documentation surface, backend procedures, agent policy, and refinement flow are implemented and deployed on Vercel. The planner UI calls typed tRPC procedures. When a MySQL `DATABASE_URL` is configured, plans, itinerary items, agent status snapshots, and payment receipts are persisted. The public demo deployment runs without a database, so plans are kept in server memory for the session.
 
 **Real places.** Premium plans use real places from OpenStreetMap (Overpass, with a Nominatim search fallback): a walk, a dinner, and an encore near the requested location, each with a link to its OpenStreetMap page. OpenStreetMap has no prices or availability, so costs are shown as estimates from the user's budget and availability is marked as unconfirmed. Travel times are rough straight-line estimates. If live place data cannot be fetched, PlanPal does not charge and returns a clearly labelled limited plan instead of inventing venues. Place data is © OpenStreetMap contributors.
 
 **Identity.** PlanPal's agent key is verified on Celo mainnet as Self Agent ID `215`. The deployed demo runs in `self` mode and reads that registration live from the Self registry.
 
-**Payments.** x402 constructs and verifies a Celo USDC payment and settles through Celo's hosted facilitator. The facilitator rejects payments where payer and recipient are the same address, so PlanPal pays from a separate low-balance buyer wallet to its agent wallet. Live settlement is switched off by default in the deployed demo (`ENABLE_LIVE_CELO_TX=false`), so plan creation there returns a receipt marked `provider: "demo"` and `liveTransaction: false`. Real settlements were run and are linked in the evidence table below. `x402Support` stays `false` in `agent.json` because PlanPal does not expose a public HTTP 402 endpoint for other agents to call.
+**Payments.** x402 constructs and verifies a Celo USDC payment and settles through Celo's hosted facilitator. The facilitator rejects payments where payer and recipient are the same address, so PlanPal pays from a separate low-balance buyer wallet to its agent wallet. Live settlement is switched off by default in the deployed demo (`ENABLE_LIVE_CELO_TX=false`), so plan creation there returns a receipt marked `provider: "demo"` and `liveTransaction: false`; this keeps visitors from spending the buyer wallet. Real settlements were run and are linked in the evidence table below. `x402Support` stays `false` in `agent.json` because PlanPal does not expose a public HTTP 402 endpoint for other agents to call.
 
 ## On-chain evidence (Celo mainnet, chain ID 42220)
 
@@ -45,7 +47,9 @@ The landing page, responsive planner, documentation surface, backend procedures,
 | ERC-8004 agent ID | `10138` |
 | ERC-8004 registry | `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` |
 | Registration transaction (carries attribution tag `celo_e667c914009d`) | [`0x888f68ef...d13f`](https://celoscan.io/tx/0x888f68efc5e32db812d0254fd3326403473d8af544fb31a0c59c5bbfa624d13f), block 83784731 |
-| Live x402 settlement (USDC, $0.02) | [`0xf06b1523...a725`](https://celoscan.io/tx/0xf06b1523dbbb0dfc7d7f90351ef51e9bc5cf04c7bb98ef5060454426abbaa725) |
+| Live x402 settlement 1 (USDC, $0.02) | [`0xf06b1523...a725`](https://celoscan.io/tx/0xf06b1523dbbb0dfc7d7f90351ef51e9bc5cf04c7bb98ef5060454426abbaa725) |
+| Live x402 settlement 2 (USDC, $0.02) | [`0x14ef3b95...0a9c`](https://celoscan.io/tx/0x14ef3b95b332ff2738ad9675cd9ac22a4f060c042ecc2ea48273052536880a9c) |
+| Live x402 settlement 3 (USDC, $0.02) | [`0xc2fefc4e...c8d0`](https://celoscan.io/tx/0xc2fefc4e3ed92831ce859c1aec72ece00792da464e54b61a82dff765db1ac8d0) |
 | Agent wallet and x402 PayTo | `0x6170873349c100A2C23f9C51383a6aA7b16Aa17C` |
 | x402 buyer wallet | `0x649B1c07E907bD73cF0BFe62862f2CF23Be2Aa3d` |
 
@@ -109,6 +113,13 @@ For demo policy states:
 PLANPAL_DEMO_AGENT_STATUS=verified pnpm dev
 PLANPAL_DEMO_AGENT_STATUS=stale pnpm dev
 ```
+
+## Testing and security
+
+- 41 automated tests cover place lookup and its fallbacks, the planner, and the safety rules: Self Agent ID stale, missing, and unverified proofs, signed-request rejection, x402 spending cap, buyer equal to PayTo, rejected verification, rejected settlement, and uncertain settlement with no automatic retry.
+- The full dependency audit (`pnpm audit`) reported no known vulnerabilities on 6 December 2026, using pinned patched versions through `pnpm-workspace.yaml` overrides.
+- The full git history was scanned for committed secrets before submission; only the `.env.example` template is tracked.
+- Secrets live only in Sensitive, Production-only Vercel environment variables.
 
 ## Safety and privacy
 
